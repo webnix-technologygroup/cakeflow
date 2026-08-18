@@ -1,0 +1,4 @@
+const BASE=import.meta.env.VITE_API_URL||"http://localhost:8000/api";
+export async function api<T>(path:string,options:RequestInit={}):Promise<T>{const token=localStorage.getItem("token");const headers=new Headers(options.headers);if(!(options.body instanceof FormData))headers.set("Content-Type","application/json");if(token)headers.set("Authorization",`Bearer ${token}`);const r=await fetch(BASE+path,{...options,headers});if(r.status===401){localStorage.removeItem("token");if(!location.pathname.includes("login"))location.href="/login"}if(!r.ok){let d:any={};try{d=await r.json()}catch{}throw new Error(d.detail||"Ошибка запроса")}return r.status===204?({} as T):r.json()}
+export const money=(v:any)=>new Intl.NumberFormat("ru-RU",{style:"currency",currency:"UAH",maximumFractionDigits:0}).format(Number(v||0));
+export const dateFmt=(v:string)=>new Intl.DateTimeFormat("ru-RU",{day:"2-digit",month:"short",year:"numeric"}).format(new Date(v));
