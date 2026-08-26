@@ -1,9 +1,11 @@
 import asyncio
 import logging
 import os
+import re
 from datetime import date, datetime, timedelta
 
 import httpx
+from aiohttp import web
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command, CommandStart
 from aiogram.fsm.context import FSMContext
@@ -17,10 +19,16 @@ from aiogram.types import (
     Message,
     ReplyKeyboardMarkup,
 )
+from aiogram.webhook.aiohttp_server import SimpleRequestHandler, setup_application
 
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
-API = os.getenv("BACKEND_URL", "http://backend:8000/api")
+API = os.getenv("BACKEND_URL", "http://backend:8000/api").rstrip("/")
 MANAGER = os.getenv("TELEGRAM_MANAGER_USERNAME", "cake_manager")
+BOT_MODE = os.getenv("BOT_MODE", "polling").strip().lower()
+WEBHOOK_PATH = os.getenv("WEBHOOK_PATH", "/telegram/webhook").strip() or "/telegram/webhook"
+if not WEBHOOK_PATH.startswith("/"):
+    WEBHOOK_PATH = "/" + WEBHOOK_PATH
+WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET", "").strip()
 PAYMENT_CARD = os.getenv("DEMO_PAYMENT_CARD", "4444 1111 2222 3333")
 PAYMENT_RECIPIENT = os.getenv("DEMO_PAYMENT_RECIPIENT", "WEBNIX CakeFlow Demo")
 PAYMENT_BANK = os.getenv("DEMO_PAYMENT_BANK", "Demo Bank")
@@ -720,17 +728,108 @@ async def repeat_yes(callback: CallbackQuery, state: FSMContext):
     await callback.answer()
 
 
-async def main():
+
+async def configure_bot(bot: Bot):
+    await bot.set_my_description(
+        "CakeFlow — заказы десертов, каталог и статусы в одном месте. "
+        "Создано компанией WEBNIX Technology Group."
+    )
+    await bot.set_my_short_description(
+        "Кондитерская в Telegram · by WEBNIX Technology Group"
+    )
+    await bot.set_my_commands(
+        [
+            BotCommand(command="start", description="Открыть CakeFlow"),
+            BotCommand(command="menu", description="Главное меню"),
+            BotCommand(command="help", description="Помощь и FAQ"),
+        ]
+    )
+
+
+async def polling_main():
     logging.basicConfig(level=logging.INFO)
     if not TOKEN:
-        logging.warning("TELEGRAM_BOT_TOKEN is empty; bot is waiting for configuration")
-        return
+        raise RuntimeError("TELEGRAM_BOT_TOKEN is empty")
+
     bot = Bot(TOKEN)
-    await bot.set_my_description("CakeFlow — заказы десертов, каталог и статусы в одном месте. Создано компанией WEBNIX Technology Group.")
-    await bot.set_my_short_description("Кондитерская в Telegram · by WEBNIX Technology Group")
-    await bot.set_my_commands([BotCommand(command="start", description="Открыть CakeFlow"), BotCommand(command="menu", description="Главное меню"), BotCommand(command="help", description="Помощь и FAQ")])
-    await dp.start_polling(bot)
+    await bot.delete_webhook(drop_pending_updates=False)
+    await configure_bot(bot)
+    try:
+        await dp.start_polling(bot)
+    finally:
+        await bot.session.close()
+
+
+async def webhook_startup(bot: Bot, **_: object):
+    base_url = (
+        os.getenv("WEBHOOK_BASE_URL", "").strip()
+        or os.getenv("RENDER_EXTERNAL_URL", "").strip()
+    ).rstrip("/")
+    if not base_url:
+        raise RuntimeError(
+            "WEBHOOK_BASE_URL is empty and RENDER_EXTERNAL_URL is unavailable"
+        )
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,256}", WEBHOOK_SECRET):
+        raise RuntimeError(
+            "WEBHOOK_SECRET must contain 1-256 letters, numbers, underscores, or hyphens"
+        )
+
+    await configure_bot(bot)
+    webhook_url = f"{base_url}{WEBHOOK_PATH}"
+    await bot.set_webhook(
+        webhook_url,
+        secret_token=WEBHOOK_SECRET,
+        allowed_updates=dp.resolve_used_update_types(),
+        drop_pending_updates=False,
+    )
+    logging.info("Telegram webhook configured: %s", webhook_url)
+
+
+async def webhook_shutdown(bot: Bot, **_: object):
+    # Do not delete the webhook here: during a zero-downtime deploy, the old
+    # instance can shut down after the new instance has already configured it.
+    await bot.session.close()
+
+
+async def health(_: web.Request):
+    return web.json_response({"status": "ok", "service": "cakeflow-bot"})
+
+
+def webhook_main():
+    logging.basicConfig(level=logging.INFO)
+    if not TOKEN:
+        raise RuntimeError("TELEGRAM_BOT_TOKEN is empty")
+    if not WEBHOOK_SECRET:
+        raise RuntimeError("WEBHOOK_SECRET is empty")
+
+    bot = Bot(TOKEN)
+    app = web.Application()
+    app.router.add_get("/", health)
+    app.router.add_get("/health", health)
+
+    SimpleRequestHandler(
+        dispatcher=dp,
+        bot=bot,
+        secret_token=WEBHOOK_SECRET,
+    ).register(app, path=WEBHOOK_PATH)
+
+    dp.startup.register(webhook_startup)
+    dp.shutdown.register(webhook_shutdown)
+    setup_application(app, dp, bot=bot)
+
+    port = int(os.getenv("PORT", "8080"))
+    web.run_app(app, host="0.0.0.0", port=port)
+
+
+def main():
+    if BOT_MODE == "webhook":
+        webhook_main()
+        return
+    if BOT_MODE == "polling":
+        asyncio.run(polling_main())
+        return
+    raise RuntimeError("BOT_MODE must be either 'polling' or 'webhook'")
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    main()
