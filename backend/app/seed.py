@@ -8,12 +8,7 @@ from app.models import *
 from app.security import hash_password
 async def seed():
  async with Session() as db:
-  u=(await db.execute(select(User).where(User.email==settings.admin_email.lower()))).scalar_one_or_none()
-  if u:
-   u.password_hash=hash_password(settings.admin_password)
-   await db.commit()
-   print("Admin password reset")
-   return
+  if (await db.execute(select(User).limit(1))).scalar_one_or_none(): return
   owner=User(name=settings.admin_name,email=settings.admin_email.lower(),password_hash=hash_password(settings.admin_password),role=Role.OWNER,is_active=True)
   manager=User(name="Анна Менеджер",email=settings.manager_email.lower(),password_hash=hash_password(settings.manager_password),role=Role.MANAGER,is_active=True); db.add_all([owner,manager]); await db.flush()
   cats=[Category(name="Торты",description="Праздничные торты на заказ",sort_order=1),Category(name="Капкейки",description="Наборы нежных капкейков",sort_order=2),Category(name="Десерты",description="Порционные десерты",sort_order=3)]; db.add_all(cats); await db.flush()
