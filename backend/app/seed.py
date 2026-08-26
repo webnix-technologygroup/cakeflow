@@ -8,8 +8,7 @@ from app.models import *
 from app.security import hash_password
 async def seed():
  async with Session() as db:
-  if (await db.execute(select(User).limit(1))).scalar_one_or_none(): return
-  owner=User(name=settings.admin_name,email=settings.admin_email.lower(),password_hash=hash_password(settings.admin_password),role=Role.OWNER,is_active=True)
+if (u := (await db.execute(select(User).where(User.email==settings.admin_email.lower()))).scalar_one_or_none()): u.password_hash=hash_password(settings.admin_password); await db.commit(); print("Admin password reset"); return  owner=User(name=settings.admin_name,email=settings.admin_email.lower(),password_hash=hash_password(settings.admin_password),role=Role.OWNER,is_active=True)
   manager=User(name="Анна Менеджер",email=settings.manager_email.lower(),password_hash=hash_password(settings.manager_password),role=Role.MANAGER,is_active=True); db.add_all([owner,manager]); await db.flush()
   cats=[Category(name="Торты",description="Праздничные торты на заказ",sort_order=1),Category(name="Капкейки",description="Наборы нежных капкейков",sort_order=2),Category(name="Десерты",description="Порционные десерты",sort_order=3)]; db.add_all(cats); await db.flush()
   products=[Product(category_id=cats[0].id,name="Бисквитный торт",description="Воздушный бисквит и крем",base_price=Decimal("1900")),Product(category_id=cats[0].id,name="Медовик",description="Тонкие медовые коржи",base_price=Decimal("2100")),Product(category_id=cats[0].id,name="Красный бархат",description="Шоколадный бисквит и крем-чиз",base_price=Decimal("2300")),Product(category_id=cats[1].id,name="Капкейки классические",description="Набор от 6 штук",base_price=Decimal("450")),Product(category_id=cats[1].id,name="Капкейки шоколадные",description="Насыщенный шоколад",base_price=Decimal("490")),Product(category_id=cats[2].id,name="Трайфл",description="Десерт в стаканчике",base_price=Decimal("380"))]; db.add_all(products)
