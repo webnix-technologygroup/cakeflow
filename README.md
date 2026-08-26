@@ -1,214 +1,228 @@
-# CakeFlow MVP
+<p align="center">
+  <img src="https://github.com/webnix-technologygroup.png?size=160" width="96" alt="WEBNIX Technology Group" />
+</p>
 
-CakeFlow — monorepo для небольшой кондитерской: Telegram-бот принимает заказы, FastAPI обслуживает бизнес-логику и REST API, а адаптивная React-панель помогает менеджерам обрабатывать заявки.
+<h1 align="center">CakeFlow 🍰</h1>
 
-## Возможности
+<p align="center">
+  <strong>Заказы из Telegram — в понятный рабочий процесс кондитерской.</strong><br />
+  Бот для клиента, API для бизнес-логики и адаптивная панель для команды.
+</p>
 
-- Полный FSM-заказ в Telegram: каталог → продукт → вес → начинка → дизайн → фото → дата → доставка/самовывоз → контакты → подтверждение.
-- Просмотр собственных заказов, повтор последнего заказа, связь с менеджером.
-- Уведомления служебного Telegram-чата о новых заказах и клиента об изменениях статуса.
-- JWT-вход в веб-панель; роли `OWNER` и `MANAGER`.
-- Заказы: поиск, статусы, менеджеры, пагинация, карточка, итоговая цена, комментарии и история.
-- Клиенты, каталог, сотрудники, аналитика и график по дням.
-- Argon2-хеширование, CORS, Pydantic-валидация, ограничение фото по MIME и размеру.
-- Swagger/OpenAPI, Alembic, seed и pytest.
+<p align="center">
+  <a href="https://webnix-cakeflow-admin.onrender.com">
+    <img src="https://img.shields.io/badge/Открыть_админку-A85D75?style=for-the-badge&logo=render&logoColor=white" alt="Live admin" />
+  </a>
+  <a href="https://webnix-cakeflow-api.onrender.com/docs">
+    <img src="https://img.shields.io/badge/Swagger_API-009688?style=for-the-badge&logo=fastapi&logoColor=white" alt="Swagger API" />
+  </a>
+  <a href="https://github.com/webnix-technologygroup/cakeflow/releases/latest">
+    <img src="https://img.shields.io/badge/Latest_release-181717?style=for-the-badge&logo=github&logoColor=white" alt="Latest release" />
+  </a>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/github/v/release/webnix-technologygroup/cakeflow?display_name=tag&sort=semver&color=A85D75" alt="Release" />
+  <img src="https://img.shields.io/github/last-commit/webnix-technologygroup/cakeflow?color=59636e" alt="Last commit" />
+  <img src="https://img.shields.io/github/repo-size/webnix-technologygroup/cakeflow?color=59636e" alt="Repository size" />
+</p>
+
+<p align="center">
+  <img src="https://skillicons.dev/icons?i=python,fastapi,postgres,react,ts,vite,tailwind,docker" alt="Technology stack" />
+</p>
+
+---
+
+## Что это
+
+**CakeFlow** — full-stack MVP для небольшой кондитерской. Клиент оформляет заказ в Telegram, FastAPI рассчитывает стоимость и сохраняет заявку, а менеджер ведёт заказ до выдачи через React-панель.
+
+Проект собран как портфельный кейс **WEBNIX Technology Group**: от пользовательского сценария и модели данных до Docker и облачного деплоя.
+
+<p align="center">
+  <strong>Каталог → Конфигурация → Референсы → Доставка → Предоплата → Производство → Выдача</strong>
+</p>
+
+## Три части одного продукта
+
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <h3>🤖 Telegram storefront</h3>
+      <ul>
+        <li>13-шаговый FSM-заказ</li>
+        <li>Каталог, вес и начинка</li>
+        <li>Фото-референсы</li>
+        <li>Доставка и контакты</li>
+        <li>Статусы и повтор заказа</li>
+      </ul>
+    </td>
+    <td width="33%" valign="top">
+      <h3>⚙️ Operations API</h3>
+      <ul>
+        <li>Асинхронный FastAPI</li>
+        <li>PostgreSQL + Alembic</li>
+        <li>JWT и Argon2</li>
+        <li>Расчёт стоимости</li>
+        <li>Swagger/OpenAPI</li>
+      </ul>
+    </td>
+    <td width="33%" valign="top">
+      <h3>📊 Admin workspace</h3>
+      <ul>
+        <li>Очередь заказов</li>
+        <li>Клиенты и каталог</li>
+        <li>Роли сотрудников</li>
+        <li>Предоплата и статусы</li>
+        <li>Аналитика за 30 дней</li>
+      </ul>
+    </td>
+  </tr>
+</table>
 
 ## Архитектура
 
-```text
-Telegram client
-      │ aiogram 3
-      ▼
-bot ──REST──► FastAPI ──SQLAlchemy async──► PostgreSQL
-                 ▲
-                 │ JWT REST
-          React admin panel
+```mermaid
+flowchart LR
+    TG[Клиент в Telegram] -->|HTTPS webhook| BOT[aiogram bot]
+    BOT -->|REST| API[FastAPI]
+
+    TEAM[Владелец / менеджер] --> UI[React admin]
+    UI -->|JWT REST| API
+
+    API --> DB[(Neon PostgreSQL)]
+    API -->|уведомления| TG
+
+    classDef accent fill:#f7e8ed,stroke:#A85D75,color:#2c2c2b;
+    classDef backend fill:#e7f5f2,stroke:#009688,color:#2c2c2b;
+    class TG,TEAM,UI accent;
+    class BOT,API,DB backend;
 ```
 
-Backend — единственный владелец бизнес-правил и БД. Бот не обращается к PostgreSQL напрямую. Фотографии из Telegram сохраняются как безопасные Telegram file ID; загрузки из панели — в volume `uploads`. Платёжный и delivery-провайдеры сознательно не подключены.
+Backend остаётся единственным владельцем бизнес-правил и данных. Бот и панель работают с системой только через REST API.
+
+## Live deployment
+
+| Сервис | Развёртывание | Проверка |
+|---|---|---|
+| Admin panel | Render Static Site | [Открыть](https://webnix-cakeflow-admin.onrender.com) |
+| Backend API | Render Web Service · Docker | [Swagger](https://webnix-cakeflow-api.onrender.com/docs) · [Health](https://webnix-cakeflow-api.onrender.com/health) |
+| Telegram bot | Render Web Service · Webhook | [Health](https://webnix-cakeflow-bot.onrender.com/health) |
+| Database | Neon PostgreSQL | Private connection |
+
+> Free-инстансы Render могут засыпать после простоя. Первый запрос иногда занимает до минуты.
 
 ## Стек
 
-- Python 3.12, FastAPI, SQLAlchemy 2 async, Alembic, PostgreSQL 16, Pydantic, JWT, Argon2.
-- aiogram 3, long polling.
-- React 18, TypeScript, Vite, React Router, TanStack Query, Tailwind CSS, Recharts.
-- Docker Compose и Nginx.
+| Слой | Технологии |
+|---|---|
+| Bot | Python 3.12 · aiogram 3 · aiohttp · httpx |
+| API | FastAPI · SQLAlchemy 2 AsyncIO · Alembic · Pydantic |
+| Frontend | React 18 · TypeScript · Vite · TanStack Query |
+| UI | Tailwind CSS · Lucide React · Recharts |
+| Data | PostgreSQL · Neon |
+| Security | JWT · Argon2 · role-based access |
+| Delivery | Docker · Docker Compose · Render |
+| Quality | pytest · pytest-asyncio · Vitest |
+
+## Быстрый запуск
+
+```bash
+git clone https://github.com/webnix-technologygroup/cakeflow.git
+cd cakeflow
+cp .env.example .env
+# заполните .env своими значениями
+docker compose up --build -d
+```
+
+| Локальный сервис | URL |
+|---|---|
+| Admin panel | http://localhost:3000 |
+| API | http://localhost:8000/api |
+| Swagger | http://localhost:8000/docs |
+| Healthcheck | http://localhost:8000/health |
+
+```bash
+# логи
+docker compose logs -f backend bot
+
+# остановка
+docker compose down
+```
+
+<details>
+<summary><strong>Переменные окружения</strong></summary>
+
+| Переменная | Назначение |
+|---|---|
+| `DATABASE_URL` | Подключение к PostgreSQL |
+| `JWT_SECRET` | Подпись access token |
+| `CORS_ORIGINS` | Разрешённые адреса frontend |
+| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | Первый владелец |
+| `MANAGER_EMAIL` / `MANAGER_PASSWORD` | Первый менеджер |
+| `TELEGRAM_BOT_TOKEN` | Токен BotFather |
+| `BACKEND_URL` | Публичный URL API для бота |
+| `BOT_MODE` | `polling` локально, `webhook` в Render |
+| `WEBHOOK_SECRET` | Проверка Telegram webhook |
+| `VITE_API_URL` | API URL для frontend build |
+| `MAX_UPLOAD_MB` | Лимит изображения |
+
+Никогда не коммитьте `.env`, токены и production-пароли.
+
+</details>
 
 ## Структура
 
 ```text
 cakeflow/
+├── bot/                    # Telegram FSM + webhook/polling
 ├── backend/
-│   ├── alembic/versions/0001_initial.py
-│   ├── app/{main,api,models,schemas,services,security,seed}.py
-│   ├── tests/
-│   ├── Dockerfile
-│   └── requirements.txt
-├── bot/
-│   ├── main.py
-│   ├── Dockerfile
-│   └── requirements.txt
-├── frontend/
-│   ├── src/{App,api,index}.tsx
-│   ├── Dockerfile
-│   └── package.json
+│   ├── app/                # API, модели и бизнес-логика
+│   ├── alembic/            # Миграции
+│   └── tests/              # Backend-тесты
+├── frontend/               # React admin workspace
 ├── docker-compose.yml
-├── Makefile
 └── .env.example
 ```
 
-## Быстрый запуск через Docker
+## Engineering highlights
 
-Требуются Docker 24+ и Docker Compose v2.
+- **Один источник бизнес-логики:** Telegram и React не обращаются к БД напрямую.
+- **Async end-to-end:** FastAPI, SQLAlchemy и asyncpg работают без блокирующего доступа к данным.
+- **Безопасные роли:** `OWNER` и `MANAGER`, JWT с ограниченным временем жизни, Argon2 для паролей.
+- **Два режима бота:** long polling для локальной разработки и webhook для production.
+- **Повторяемый запуск:** Docker Compose локально, отдельные Render-сервисы в production.
+- **Наблюдаемость:** health endpoints и структурированные логи каждого сервиса.
 
-```bash
-cp .env.example .env
-# Обязательно замените JWT_SECRET и пароли в .env
-docker compose up --build -d
-# или
-make up
-```
+<details>
+<summary><strong>Ограничения MVP</strong></summary>
 
-Backend при старте автоматически применяет миграции и идемпотентно запускает seed. Проверка:
+- Предоплата подтверждается менеджером вручную — реальный платёжный провайдер не подключён.
+- Локальные uploads на бесплатном Render не являются постоянным хранилищем.
+- Telegram-фотографии сохраняются как `file_id`.
+- Access token панели хранится в `localStorage`.
+- Нет интеграции с курьерскими сервисами и CRM.
 
-```bash
-docker compose ps
-docker compose logs -f backend
-```
+</details>
 
-Остановка:
+## Roadmap
 
-```bash
-make down
-# удалить также БД и uploads:
-make reset
-```
+- [ ] S3-совместимое хранилище
+- [ ] Refresh tokens и HttpOnly cookies
+- [ ] Реальная платёжная интеграция
+- [ ] Календарь загрузки производства
+- [ ] Себестоимость, промокоды и экспорт
+- [ ] CI для backend и frontend
 
-## Адреса
+## Release
 
-- Веб-панель: http://localhost:3000
-- API: http://localhost:8000/api
-- Swagger: http://localhost:8000/docs
-- OpenAPI JSON: http://localhost:8000/openapi.json
-- Healthcheck: http://localhost:8000/health
-- PostgreSQL: `localhost:5432`
+Первый стабильный портфельный релиз — **`v1.0.0`**.
 
-## Переменные окружения
+[![Open latest release](https://img.shields.io/badge/Открыть_последний_релиз-181717?style=for-the-badge&logo=github)](https://github.com/webnix-technologygroup/cakeflow/releases/latest)
 
-| Переменная | Назначение |
-|---|---|
-| `POSTGRES_DB/USER/PASSWORD` | PostgreSQL |
-| `DATABASE_URL` | async SQLAlchemy URL |
-| `JWT_SECRET` | секрет подписи JWT, минимум 32 случайных символа |
-| `JWT_EXPIRE_MINUTES` | срок access token |
-| `CORS_ORIGINS` | разрешённые origins через запятую |
-| `ADMIN_NAME/EMAIL/PASSWORD` | первый владелец |
-| `MANAGER_EMAIL/PASSWORD` | демонстрационный менеджер |
-| `TELEGRAM_BOT_TOKEN` | токен BotFather |
-| `TELEGRAM_MANAGER_CHAT_ID` | ID служебного чата |
-| `TELEGRAM_MANAGER_USERNAME` | username для кнопки связи |
-| `VITE_API_URL` | публичный URL API для браузера |
-| `MAX_UPLOAD_MB` | предел размера загружаемого изображения |
+---
 
-В репозитории только `.env.example`; реальный `.env` исключён через `.gitignore`.
-
-## Telegram-бот
-
-1. Откройте `@BotFather`, выполните `/newbot`, задайте имя и username.
-2. Скопируйте токен в `TELEGRAM_BOT_TOKEN` файла `.env`.
-3. Создайте служебную группу, добавьте бота и отправьте сообщение.
-4. Получите chat ID через `https://api.telegram.org/bot<TOKEN>/getUpdates` и укажите `TELEGRAM_MANAGER_CHAT_ID` (ID группы обычно отрицательный).
-5. Укажите username менеджера без `@` в `TELEGRAM_MANAGER_USERNAME`.
-6. Перезапустите: `docker compose up -d --build bot backend`.
-
-Без токена контейнер бота корректно завершается с сообщением о необходимости настройки; остальные сервисы работают.
-
-## Миграции и seed
-
-```bash
-make migrate
-make seed
-```
-
-Создать новую миграцию после изменения моделей:
-
-```bash
-docker compose run --rm backend alembic revision --autogenerate -m "change"
-docker compose run --rm backend alembic upgrade head
-```
-
-Seed создаёт владельца, менеджера, 3 категории, 6 товаров, 5 начинок, 2 клиентов и 6 заказов в разных статусах.
-
-### Демо-доступ
-
-- Владелец: `owner@example.com` / `Owner123!`
-- Менеджер: `manager@example.com` / `Manager123!`
-
-Замените эти данные перед использованием вне локального демо.
-
-## Тесты
-
-```bash
-make test
-# только локально в backend venv:
-cd backend
-pip install -r requirements.txt
-pytest -q
-```
-
-Проверяются хеширование, обязательные поля, запрет прошлой даты, обязательный адрес доставки, статусы и базовая модель ролей.
-
-Frontend build/typecheck:
-
-```bash
-cd frontend
-npm install
-npm run build
-```
-
-## Основные API-маршруты
-
-- `POST /api/auth/login`, `GET /api/auth/me`
-- `GET/POST /api/orders`, `GET/PATCH /api/orders/{id}`
-- `POST /api/orders/{id}/status`, `/assign`, `/comments`, `/attachments`
-- `GET /api/orders/{id}/history`, `/comments`
-- `GET /api/customers`, `GET /api/customers/{id}`
-- `GET /api/catalog`; CRUD `/api/catalog/categories|products|fillings`
-- `GET/POST/PATCH /api/users`
-- `GET /api/analytics`
-
-Полная актуальная документация находится в Swagger.
-
-## Команды
-
-```bash
-make up       # собрать и запустить
-make logs     # логи
-make migrate  # миграции
-make seed     # демо-данные
-make test     # backend tests
-make down     # остановить
-make reset    # удалить контейнеры и volumes
-```
-
-## Безопасность
-
-- Пароли хешируются Argon2 и никогда не возвращаются API.
-- JWT имеет ограниченный срок; роли проверяются dependency-функциями.
-- ORM использует параметры вместо конкатенации пользовательского SQL.
-- Каталог, заказы и сотрудники изменяются только авторизованными сотрудниками.
-- Клиентский контур доступен только через сценарии бота; бот всегда подставляет Telegram ID текущего пользователя.
-- Веб-загрузки разрешают только JPG, PNG и WebP до заданного размера; дисковое имя генерируется случайно.
-- Для production добавьте reverse proxy с TLS, rate limiting, секрет-хранилище, refresh tokens/revocation и отдельный приватный bot API key.
-
-## Ограничения MVP
-
-- Нет онлайн-оплаты: статусы предоплаты меняет менеджер вручную; это не имитация платёжной интеграции.
-- Нет CRM, курьерских API, программы лояльности, рассылок и филиалов.
-- Telegram-фото хранятся как file ID и показываются в панели как вложения; production-версия может скачивать их в S3-compatible storage и выдавать подписанные URL.
-- Long polling выбран для локального запуска; production можно перевести на webhook.
-- Access token хранится в `localStorage`; production-рекомендуется BFF/HttpOnly cookie и CSRF-защита.
-
-## Дальнейшее развитие
-
-Платёжный adapter interface, delivery provider interface, S3/MinIO, refresh tokens, webhooks, Redis FSM, фоновые задачи, календарь загрузки производства, себестоимость, промокоды, аудит полей заказа, экспорт и наблюдаемость.
+<p align="center">
+  Built with care by <strong>WEBNIX Technology Group</strong><br />
+  <a href="https://github.com/webnix-technologygroup">GitHub organization</a>
+</p>
